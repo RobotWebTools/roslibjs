@@ -216,7 +216,42 @@ export default class Ros extends EventEmitter<
   }
 
   /**
+   * Call a rosapi service and return its response.
+   *
+   * @param name - The name of the rosapi service, like `rosapi/topics`.
+   * @param serviceType - The type of the rosapi service, like `rosapi/Topics`.
+   * @param request - The service request to send.
+   */
+  private callRosapiServiceAsync<TResponse>(
+    name: string,
+    serviceType: string,
+    request: unknown,
+  ): Promise<TResponse> {
+    const client = new Service<unknown, TResponse>({
+      ros: this,
+      name,
+      serviceType,
+    });
+    return client.callServiceAsync(request);
+  }
+
+  /**
    * Retrieve a list of action servers in ROS as an array of string.
+   * Returns a Promise that is rejected if the `rosapi/action_servers` service call fails.
+   */
+  public async getActionServersAsync(): Promise<string[]> {
+    const result =
+      await this.callRosapiServiceAsync<rosapi.GetActionServersResponse>(
+        "rosapi/action_servers",
+        "rosapi/GetActionServers",
+        {} satisfies rosapi.GetActionServersRequest,
+      );
+    return result.action_servers;
+  }
+
+  /**
+   * Retrieve a list of action servers in ROS as an array of string.
+   * @see getActionServersAsync
    *
    * @param callback - Function with the following params:
    * @param [failedCallback] - The callback function when the service call failed with params:
@@ -225,29 +260,24 @@ export default class Ros extends EventEmitter<
     callback: (actionservers: string[]) => void,
     failedCallback: (error: string) => void = console.error,
   ) {
-    const getActionServers = new Service<
-      rosapi.GetActionServersRequest,
-      rosapi.GetActionServersResponse
-    >({
-      ros: this,
-      name: "rosapi/action_servers",
-      serviceType: "rosapi/GetActionServers",
-    });
+    this.getActionServersAsync().then(callback, failedCallback);
+  }
 
-    const request = {};
-    getActionServers.callService(
-      request,
-      function (result) {
-        callback(result.action_servers);
-      },
-      function (message) {
-        failedCallback(message);
-      },
+  /**
+   * Retrieve a list of topics in ROS as an array.
+   * Returns a Promise that is rejected if the `rosapi/topics` service call fails.
+   */
+  public async getTopicsAsync(): Promise<rosapi.TopicsResponse> {
+    return this.callRosapiServiceAsync<rosapi.TopicsResponse>(
+      "rosapi/topics",
+      "rosapi/Topics",
+      {} satisfies rosapi.TopicsRequest,
     );
   }
 
   /**
    * Retrieve a list of topics in ROS as an array.
+   * @see getTopicsAsync
    *
    * @param callback - Function with the following params:
    * @param [failedCallback] - The callback function when the service call failed with params:
@@ -256,29 +286,28 @@ export default class Ros extends EventEmitter<
     callback: (result: rosapi.TopicsResponse) => void,
     failedCallback: (error: string) => void = console.error,
   ) {
-    const topicsClient = new Service<
-      rosapi.TopicsRequest,
-      rosapi.TopicsResponse
-    >({
-      ros: this,
-      name: "rosapi/topics",
-      serviceType: "rosapi/Topics",
-    });
-
-    const request = {};
-    topicsClient.callService(
-      request,
-      function (result) {
-        callback(result);
-      },
-      function (message) {
-        failedCallback(message);
-      },
-    );
+    this.getTopicsAsync().then(callback, failedCallback);
   }
 
   /**
    * Retrieve a list of topics in ROS as an array of a specific type.
+   * Returns a Promise that is rejected if the `rosapi/topics_for_type` service call fails.
+   *
+   * @param topicType - The topic type to find.
+   */
+  public async getTopicsForTypeAsync(topicType: string): Promise<string[]> {
+    const result =
+      await this.callRosapiServiceAsync<rosapi.TopicsForTypeResponse>(
+        "rosapi/topics_for_type",
+        "rosapi/TopicsForType",
+        { type: topicType } satisfies rosapi.TopicsForTypeRequest,
+      );
+    return result.topics;
+  }
+
+  /**
+   * Retrieve a list of topics in ROS as an array of a specific type.
+   * @see getTopicsForTypeAsync
    *
    * @param topicType - The topic type to find.
    * @param callback - Function with the following params:
@@ -289,31 +318,25 @@ export default class Ros extends EventEmitter<
     callback: (topics: string[]) => void,
     failedCallback: (error: string) => void = console.error,
   ) {
-    const topicsForTypeClient = new Service<
-      rosapi.TopicsForTypeRequest,
-      rosapi.TopicsForTypeResponse
-    >({
-      ros: this,
-      name: "rosapi/topics_for_type",
-      serviceType: "rosapi/TopicsForType",
-    });
-
-    const request = {
-      type: topicType,
-    };
-    topicsForTypeClient.callService(
-      request,
-      function (result) {
-        callback(result.topics);
-      },
-      function (message) {
-        failedCallback(message);
-      },
-    );
+    this.getTopicsForTypeAsync(topicType).then(callback, failedCallback);
   }
 
   /**
    * Retrieve a list of active service names in ROS.
+   * Returns a Promise that is rejected if the `rosapi/services` service call fails.
+   */
+  public async getServicesAsync(): Promise<string[]> {
+    const result = await this.callRosapiServiceAsync<rosapi.ServicesResponse>(
+      "rosapi/services",
+      "rosapi/Services",
+      {} satisfies rosapi.ServicesRequest,
+    );
+    return result.services;
+  }
+
+  /**
+   * Retrieve a list of active service names in ROS.
+   * @see getServicesAsync
    *
    * @param callback - Function with the following params:
    * @param [failedCallback] - The callback function when the service call failed with params:
@@ -322,29 +345,30 @@ export default class Ros extends EventEmitter<
     callback: (services: string[]) => void,
     failedCallback: (error: string) => void = console.error,
   ) {
-    const servicesClient = new Service<
-      rosapi.ServicesRequest,
-      rosapi.ServicesResponse
-    >({
-      ros: this,
-      name: "rosapi/services",
-      serviceType: "rosapi/Services",
-    });
-
-    const request = {};
-    servicesClient.callService(
-      request,
-      function (result) {
-        callback(result.services);
-      },
-      function (message) {
-        failedCallback(message);
-      },
-    );
+    this.getServicesAsync().then(callback, failedCallback);
   }
 
   /**
    * Retrieve a list of services in ROS as an array as specific type.
+   * Returns a Promise that is rejected if the `rosapi/services_for_type` service call fails.
+   *
+   * @param serviceType - The service type to find.
+   */
+  public async getServicesForTypeAsync(serviceType: string): Promise<string[]> {
+    const result =
+      await this.callRosapiServiceAsync<rosapi.ServicesForTypeResponse>(
+        "rosapi/services_for_type",
+        "rosapi/ServicesForType",
+        {
+          type: serviceType,
+        } satisfies rosapi.ServicesForTypeRequest,
+      );
+    return result.services;
+  }
+
+  /**
+   * Retrieve a list of services in ROS as an array as specific type.
+   * @see getServicesForTypeAsync
    *
    * @param serviceType - The service type to find.
    * @param callback - Function with the following params:
@@ -355,31 +379,30 @@ export default class Ros extends EventEmitter<
     callback: (services: string[]) => void,
     failedCallback: (error: string) => void = console.error,
   ) {
-    const servicesForTypeClient = new Service<
-      rosapi.ServicesForTypeRequest,
-      rosapi.ServicesForTypeResponse
-    >({
-      ros: this,
-      name: "rosapi/services_for_type",
-      serviceType: "rosapi/ServicesForType",
-    });
+    this.getServicesForTypeAsync(serviceType).then(callback, failedCallback);
+  }
 
-    const request = {
-      type: serviceType,
-    };
-    servicesForTypeClient.callService(
-      request,
-      function (result) {
-        callback(result.services);
-      },
-      function (message) {
-        failedCallback(message);
-      },
+  /**
+   * Retrieve the details of a ROS service request.
+   * Returns a Promise that is rejected if the `rosapi/service_request_details` service call fails.
+   *
+   * @param type - The type of the service.
+   */
+  public async getServiceRequestDetailsAsync(
+    type: string,
+  ): Promise<rosapi.ServiceRequestDetailsResponse> {
+    return this.callRosapiServiceAsync<rosapi.ServiceRequestDetailsResponse>(
+      "rosapi/service_request_details",
+      "rosapi/ServiceRequestDetails",
+      {
+        type,
+      } satisfies rosapi.ServiceRequestDetailsRequest,
     );
   }
 
   /**
    * Retrieve the details of a ROS service request.
+   * @see getServiceRequestDetailsAsync
    *
    * @param type - The type of the service.
    * @param callback - Function with the following params:
@@ -390,31 +413,30 @@ export default class Ros extends EventEmitter<
     callback: (result: rosapi.ServiceRequestDetailsResponse) => void,
     failedCallback: (error: string) => void = console.error,
   ) {
-    const serviceTypeClient = new Service<
-      rosapi.ServiceRequestDetailsRequest,
-      rosapi.ServiceRequestDetailsResponse
-    >({
-      ros: this,
-      name: "rosapi/service_request_details",
-      serviceType: "rosapi/ServiceRequestDetails",
-    });
-    const request = {
-      type: type,
-    };
+    this.getServiceRequestDetailsAsync(type).then(callback, failedCallback);
+  }
 
-    serviceTypeClient.callService(
-      request,
-      function (result) {
-        callback(result);
-      },
-      function (message) {
-        failedCallback(message);
-      },
+  /**
+   * Retrieve the details of a ROS service response.
+   * Returns a Promise that is rejected if the `rosapi/service_response_details` service call fails.
+   *
+   * @param type - The type of the service.
+   */
+  public async getServiceResponseDetailsAsync(
+    type: string,
+  ): Promise<rosapi.ServiceResponseDetailsResponse> {
+    return this.callRosapiServiceAsync<rosapi.ServiceResponseDetailsResponse>(
+      "rosapi/service_response_details",
+      "rosapi/ServiceResponseDetails",
+      {
+        type,
+      } satisfies rosapi.ServiceResponseDetailsRequest,
     );
   }
 
   /**
    * Retrieve the details of a ROS service response.
+   * @see getServiceResponseDetailsAsync
    *
    * @param type - The type of the service.
    * @param callback - Function with the following params:
@@ -425,31 +447,25 @@ export default class Ros extends EventEmitter<
     callback: (result: rosapi.ServiceResponseDetailsResponse) => void,
     failedCallback: (error: string) => void = console.error,
   ) {
-    const serviceTypeClient = new Service<
-      rosapi.ServiceResponseDetailsRequest,
-      rosapi.ServiceResponseDetailsResponse
-    >({
-      ros: this,
-      name: "rosapi/service_response_details",
-      serviceType: "rosapi/ServiceResponseDetails",
-    });
-    const request = {
-      type: type,
-    };
-
-    serviceTypeClient.callService(
-      request,
-      function (result) {
-        callback(result);
-      },
-      function (message) {
-        failedCallback(message);
-      },
-    );
+    this.getServiceResponseDetailsAsync(type).then(callback, failedCallback);
   }
 
   /**
    * Retrieve a list of active node names in ROS.
+   * Returns a Promise that is rejected if the `rosapi/nodes` service call fails.
+   */
+  public async getNodesAsync(): Promise<string[]> {
+    const result = await this.callRosapiServiceAsync<rosapi.NodesResponse>(
+      "rosapi/nodes",
+      "rosapi/Nodes",
+      {} satisfies rosapi.NodesRequest,
+    );
+    return result.nodes;
+  }
+
+  /**
+   * Retrieve a list of active node names in ROS.
+   * @see getNodesAsync
    *
    * @param callback - Function with the following params:
    * @param [failedCallback] - The callback function when the service call failed with params:
@@ -458,78 +474,87 @@ export default class Ros extends EventEmitter<
     callback: (result: string[]) => void,
     failedCallback: (error: string) => void = console.error,
   ) {
-    const nodesClient = new Service<rosapi.NodesRequest, rosapi.NodesResponse>({
-      ros: this,
-      name: "rosapi/nodes",
-      serviceType: "rosapi/Nodes",
-    });
+    this.getNodesAsync().then(callback, failedCallback);
+  }
 
-    const request = {};
-    nodesClient.callService(
-      request,
-      function (result) {
-        callback(result.nodes);
-      },
-      function (message) {
-        failedCallback(message);
-      },
+  /**
+   * Retrieve a list of subscribed topics, publishing topics and services of a specific node.
+   * Returns a Promise that is rejected if the `rosapi/node_details` service call fails.
+   *
+   * @param node - Name of the node.
+   */
+  public async getNodeDetailsAsync(
+    node: string,
+  ): Promise<rosapi.NodeDetailsResponse> {
+    return this.callRosapiServiceAsync<rosapi.NodeDetailsResponse>(
+      "rosapi/node_details",
+      "rosapi/NodeDetails",
+      { node } satisfies rosapi.NodeDetailsRequest,
     );
   }
 
   /**
    * Retrieve a list of subscribed topics, publishing topics and services of a specific node.
+   * @see getNodeDetailsAsync
    *
    * @param node - Name of the node.
+   * @param callback - Function with the following params:
+   * @param [failedCallback] - The callback function when the service call failed with params:
    */
   public getNodeDetails(
     node: string,
     callback: (result: rosapi.NodeDetailsResponse) => void,
     failedCallback: (error: string) => void = console.error,
   ) {
-    const nodesClient = new Service<
-      rosapi.NodeDetailsRequest,
-      rosapi.NodeDetailsResponse
-    >({
-      ros: this,
-      name: "rosapi/node_details",
-      serviceType: "rosapi/NodeDetails",
-    });
-
-    nodesClient.callService({ node }, callback, failedCallback);
+    this.getNodeDetailsAsync(node).then(callback, failedCallback);
   }
 
   /**
    * Retrieve a list of parameter names from the ROS Parameter Server.
+   * Returns a Promise that is rejected if the `rosapi/get_param_names` service call fails.
+   */
+  public async getParamsAsync(): Promise<string[]> {
+    const result =
+      await this.callRosapiServiceAsync<rosapi.GetParamNamesResponse>(
+        "rosapi/get_param_names",
+        "rosapi/GetParamNames",
+        {} satisfies rosapi.GetParamNamesRequest,
+      );
+    return result.names;
+  }
+
+  /**
+   * Retrieve a list of parameter names from the ROS Parameter Server.
+   * @see getParamsAsync
    *
    * @param callback - Function with the following params:
-   * @param failedCallback - The callback function when the service call failed with params:
+   * @param [failedCallback] - The callback function when the service call failed with params:
    */
   public getParams(
     callback: (names: string[]) => void,
     failedCallback: (error: string) => void = console.error,
   ) {
-    const paramsClient = new Service<
-      rosapi.GetParamNamesRequest,
-      rosapi.GetParamNamesResponse
-    >({
-      ros: this,
-      name: "rosapi/get_param_names",
-      serviceType: "rosapi/GetParamNames",
-    });
-    const request = {};
-    paramsClient.callService(
-      request,
-      function (result) {
-        callback(result.names);
-      },
-      function (message) {
-        failedCallback(message);
-      },
-    );
+    this.getParamsAsync().then(callback, failedCallback);
   }
 
   /**
    * Retrieve the type of a ROS topic.
+   * Returns a Promise that is rejected if the `rosapi/topic_type` service call fails.
+   *
+   * @param topic - Name of the topic.
+   */
+  public async getTopicTypeAsync(topic: string): Promise<string> {
+    const result = await this.callRosapiServiceAsync<rosapi.TopicTypeResponse>(
+      "rosapi/topic_type",
+      "rosapi/TopicType",
+      { topic } satisfies rosapi.TopicTypeRequest,
+    );
+    return result.type;
+  }
+
+  /**
+   * Retrieve the type of a ROS topic.
+   * @see getTopicTypeAsync
    *
    * @param topic - Name of the topic.
    * @param callback - Function with the following params:
@@ -540,31 +565,28 @@ export default class Ros extends EventEmitter<
     callback: (type: string) => void,
     failedCallback: (error: string) => void = console.error,
   ) {
-    const topicTypeClient = new Service<
-      rosapi.TopicTypeRequest,
-      rosapi.TopicTypeResponse
-    >({
-      ros: this,
-      name: "rosapi/topic_type",
-      serviceType: "rosapi/TopicType",
-    });
-    const request = {
-      topic: topic,
-    };
-
-    topicTypeClient.callService(
-      request,
-      function (result) {
-        callback(result.type);
-      },
-      function (message) {
-        failedCallback(message);
-      },
-    );
+    this.getTopicTypeAsync(topic).then(callback, failedCallback);
   }
 
   /**
    * Retrieve the type of a ROS service.
+   * Returns a Promise that is rejected if the `rosapi/service_type` service call fails.
+   *
+   * @param service - Name of the service.
+   */
+  public async getServiceTypeAsync(service: string): Promise<string> {
+    const result =
+      await this.callRosapiServiceAsync<rosapi.ServiceTypeResponse>(
+        "rosapi/service_type",
+        "rosapi/ServiceType",
+        { service } satisfies rosapi.ServiceTypeRequest,
+      );
+    return result.type;
+  }
+
+  /**
+   * Retrieve the type of a ROS service.
+   * @see getServiceTypeAsync
    *
    * @param service - Name of the service.
    * @param callback - Function with the following params:
@@ -575,31 +597,30 @@ export default class Ros extends EventEmitter<
     callback: (type: string) => void,
     failedCallback: (error: string) => void = console.error,
   ) {
-    const serviceTypeClient = new Service<
-      rosapi.ServiceTypeRequest,
-      rosapi.ServiceTypeResponse
-    >({
-      ros: this,
-      name: "rosapi/service_type",
-      serviceType: "rosapi/ServiceType",
-    });
-    const request = {
-      service: service,
-    };
-
-    serviceTypeClient.callService(
-      request,
-      function (result) {
-        callback(result.type);
-      },
-      function (message) {
-        failedCallback(message);
-      },
-    );
+    this.getServiceTypeAsync(service).then(callback, failedCallback);
   }
 
   /**
    * Retrieve the details of a ROS message.
+   * Returns a Promise that is rejected if the `rosapi/message_details` service call fails.
+   *
+   * @param message - The name of the message type.
+   */
+  public async getMessageDetailsAsync(
+    message: string,
+  ): Promise<rosapi.TypeDef[]> {
+    const result =
+      await this.callRosapiServiceAsync<rosapi.MessageDetailsResponse>(
+        "rosapi/message_details",
+        "rosapi/MessageDetails",
+        { type: message } satisfies rosapi.MessageDetailsRequest,
+      );
+    return result.typedefs;
+  }
+
+  /**
+   * Retrieve the details of a ROS message.
+   * @see getMessageDetailsAsync
    *
    * @param message - The name of the message type.
    * @param callback - Function with the following params:
@@ -610,29 +631,8 @@ export default class Ros extends EventEmitter<
     callback: (typedefs: rosapi.TypeDef[]) => void,
     failedCallback: (error: string) => void = console.error,
   ) {
-    const messageDetailClient = new Service<
-      rosapi.MessageDetailsRequest,
-      rosapi.MessageDetailsResponse
-    >({
-      ros: this,
-      name: "rosapi/message_details",
-      serviceType: "rosapi/MessageDetails",
-    });
-    const request = {
-      type: message,
-    };
-
-    messageDetailClient.callService(
-      request,
-      function (result) {
-        callback(result.typedefs);
-      },
-      function (message) {
-        failedCallback(message);
-      },
-    );
+    this.getMessageDetailsAsync(message).then(callback, failedCallback);
   }
-
   /**
    * Decode a typedef array into a dictionary like `rosmsg show foo/bar`.
    *
@@ -693,6 +693,18 @@ export default class Ros extends EventEmitter<
   }
 
   /**
+   * Retrieve a list of topics and their associated type definitions.
+   * Returns a Promise that is rejected if the `rosapi/topics_and_raw_types` service call fails.
+   */
+  public async getTopicsAndRawTypesAsync(): Promise<rosapi.TopicsAndRawTypesResponse> {
+    return this.callRosapiServiceAsync<rosapi.TopicsAndRawTypesResponse>(
+      "rosapi/topics_and_raw_types",
+      "rosapi/TopicsAndRawTypes",
+      {} satisfies rosapi.TopicsAndRawTypesRequest,
+    );
+  }
+
+  /**
    * @callback getTopicsAndRawTypesCallback
    * @param {Object} result - The result object with the following params:
    * @param {string[]} result.topics - Array of topic names.
@@ -705,6 +717,7 @@ export default class Ros extends EventEmitter<
    */
   /**
    * Retrieve a list of topics and their associated type definitions.
+   * @see getTopicsAndRawTypesAsync
    *
    * @param callback - Function with the following params:
    * @param [failedCallback] - The callback function when the service call failed with params:
@@ -713,25 +726,7 @@ export default class Ros extends EventEmitter<
     callback: (result: rosapi.TopicsAndRawTypesResponse) => void,
     failedCallback: (error: string) => void = console.error,
   ) {
-    const topicsAndRawTypesClient = new Service<
-      rosapi.TopicsAndRawTypesRequest,
-      rosapi.TopicsAndRawTypesResponse
-    >({
-      ros: this,
-      name: "rosapi/topics_and_raw_types",
-      serviceType: "rosapi/TopicsAndRawTypes",
-    });
-
-    const request = {};
-    topicsAndRawTypesClient.callService(
-      request,
-      function (result) {
-        callback(result);
-      },
-      function (message) {
-        failedCallback(message);
-      },
-    );
+    this.getTopicsAndRawTypesAsync().then(callback, failedCallback);
   }
 
   public Topic<T>(options: TopicOptions) {
