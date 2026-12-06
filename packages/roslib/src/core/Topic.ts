@@ -240,7 +240,10 @@ export default class Topic<T = unknown> extends EventEmitter<{
       topic: this.name,
       ...(this.qos
         ? { qos: this.qos }
-        : { latch: this.latch, queue_size: this.queue_size }),
+        : // Without a QoS profile, fall back to the legacy fields for
+          // compatibility with rosbridge servers that predate QoS support.
+          // eslint-disable-next-line @typescript-eslint/no-deprecated
+          { latch: this.latch, queue_size: this.queue_size }),
     });
     this.isAdvertised = true;
 
