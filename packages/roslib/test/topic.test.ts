@@ -16,7 +16,7 @@ const qos: RosbridgeQosProfile = {
   lifespan: "infinite",
 };
 
-describe("Topic QoS", () => {
+describe("Topic", () => {
   let mockRos: Ros & EventEmitter;
   let callOnConnection: ReturnType<
     typeof vi.fn<(msg: RosbridgeMessage) => void>
@@ -131,5 +131,56 @@ describe("Topic QoS", () => {
 
     expect(sent("subscribe")).toHaveLength(2);
     expect(sent("subscribe")[1]).toMatchObject({ qos });
+  });
+
+  it("removes all message listeners when unsubscribing without a callback", () => {
+    const topic = makeTopic();
+    const first = vi.fn();
+    const second = vi.fn();
+    topic.subscribe(first);
+    topic.subscribe(second);
+
+    topic.unsubscribe();
+
+    expect(topic.listeners("message")).toHaveLength(0);
+    expect(sent("unsubscribe")).toHaveLength(1);
+
+    // Re-subscribing the same Topic must not revive the old callbacks
+    const third = vi.fn();
+    topic.subscribe(third);
+    mockRos.emit("/chatter", {
+      op: "publish",
+      topic: "/chatter",
+      msg: { data: "hello" },
+    });
+    expect(first).not.toHaveBeenCalled();
+    expect(second).not.toHaveBeenCalled();
+    expect(third).toHaveBeenCalledTimes(1);
+    expect(third).toHaveBeenCalledWith({ data: "hello" });
+  });
+
+  it("keeps other listeners when unsubscribing a single callback", () => {
+    const topic = makeTopic();
+    const first = vi.fn();
+    const second = vi.fn();
+    topic.subscribe(first);
+    topic.subscribe(second);
+
+    topic.unsubscribe(first);
+
+    expect(topic.listeners("message")).toEqual([second]);
+    // Still subscribed at the rosbridge level for the remaining listener
+    expect(sent("unsubscribe")).toHaveLength(0);
+  });
+
+  it("still emits 'unsubscribe' when unsubscribing without a callback", () => {
+    const topic = makeTopic();
+    const onUnsubscribe = vi.fn();
+    topic.on("unsubscribe", onUnsubscribe);
+    topic.subscribe(() => undefined);
+
+    topic.unsubscribe();
+
+    expect(onUnsubscribe).toHaveBeenCalledTimes(1);
   });
 });
