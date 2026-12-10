@@ -4,6 +4,7 @@
  */
 
 import Docker from "dockerode";
+import tar from "tar-fs";
 import Ros from "../../src/core/Ros.ts";
 
 const CONTAINER_NAME = "roslibjs-test-backend";
@@ -55,17 +56,22 @@ async function waitForRosConnection(ros: Ros, timeout = 5000) {
 async function buildContainer(rosDistro: string) {
   console.log(`Building ROS test container for ${rosDistro}...`);
 
-  const stream = await docker.buildImage(
-    {
-      context: ".",
-      src: ["Dockerfile", "package.xml", "test/"],
-    },
-    {
-      t: `roslibjs-test:${rosDistro}`,
-      buildargs: { ROS_DISTRO: rosDistro },
-      version: "2",
-    },
-  );
+  // Send the context like the docker CLI does: owned by root and with the
+  // modes of the files as-is. The build cache keys depend on both, so this
+  // lets the build reuse the cache of an image built by the CLI (e.g. in CI).
+  // A separate object, as @types/tar-fs lacks the umask option.
+  const packOptions = {
+    entries: ["Dockerfile", "package.xml", "test/"],
+    umask: 0,
+    map: (header: tar.Headers) => ({ ...header, uid: 0, gid: 0 }),
+  };
+  const context = tar.pack(".", packOptions);
+
+  const stream = await docker.buildImage(context, {
+    t: `roslibjs-test:${rosDistro}`,
+    buildargs: { ROS_DISTRO: rosDistro },
+    version: "2",
+  });
 
   await new Promise((resolve, reject) => {
     docker.modem.followProgress(
@@ -182,30 +188,6 @@ function useExternalBackend() {
 }
 
 /**
- * Whether the test image was built beforehand, e.g. by CI with a layer cache,
- * in which case it is used as-is instead of being rebuilt
- */
-function usePrebuiltImage() {
-  return Boolean(process.env["ROSLIB_SKIP_IMAGE_BUILD"]);
-}
-
-/**
- * Ensure the prebuilt test image exists, so a missing image fails with a clear
- * message instead of a generic Docker error when creating the container
- */
-async function assertImageExists(rosDistro: string) {
-  const image = `roslibjs-test:${rosDistro}`;
-  try {
-    await docker.getImage(image).inspect();
-  } catch {
-    throw new Error(
-      `Image ${image} not found. Build it first, or unset ROSLIB_SKIP_IMAGE_BUILD to let the tests build it.`,
-    );
-  }
-  console.log(`Using prebuilt image ${image} (ROSLIB_SKIP_IMAGE_BUILD is set)`);
-}
-
-/**
  * Main setup function
  */
 export async function setupBackend() {
@@ -224,12 +206,8 @@ export async function setupBackend() {
     return;
   }
 
-  // Build container, unless it was built beforehand
-  if (usePrebuiltImage()) {
-    await assertImageExists(rosDistro);
-  } else {
-    await buildContainer(rosDistro);
-  }
+  // Build container
+  await buildContainer(rosDistro);
 
   // Start container
   await startContainer(rosDistro);
