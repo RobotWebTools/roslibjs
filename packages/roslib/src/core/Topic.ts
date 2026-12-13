@@ -199,7 +199,8 @@ export default class Topic<T = unknown> extends EventEmitter<{
    *
    * @param [callback] - The callback to unregister, if
    *     provided and other listeners are registered the topic won't
-   *     unsubscribe, just stop emitting to the passed listener.
+   *     unsubscribe, just stop emitting to the passed listener. If not
+   *     provided, all subscribe callbacks are removed.
    */
   unsubscribe(callback?: Parameters<EventEmitter["off"]>[1]) {
     if (callback) {
@@ -208,11 +209,16 @@ export default class Topic<T = unknown> extends EventEmitter<{
       if (this.listeners("message").length) {
         return;
       }
+    } else {
+      // Without a callback, remove every subscribe callback so that
+      // re-subscribing this Topic does not revive stale listeners.
+      // Only "message" listeners are removed, so "unsubscribe" and
+      // "warning" listeners registered by the client are kept.
+      this.removeAllListeners("message");
     }
     if (!this.subscribeId) {
       return;
     }
-    // Note: Don't call this.removeAllListeners, allow client to handle that themselves
     this.ros.off(this.name, this.#messageCallback);
     if (this.reconnect_on_close) {
       this.ros.off("close", this.reconnectFunc);
