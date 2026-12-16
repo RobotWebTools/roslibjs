@@ -148,6 +148,8 @@ export default class ActionClient<
         const goal = this.goals[resultMessage.status.goal_id.id];
 
         if (goal) {
+          // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+          delete this.goals[goal.goalID];
           goal.emit("status", resultMessage.status);
           goal.emit("result", resultMessage.result);
         }
