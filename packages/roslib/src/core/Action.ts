@@ -4,7 +4,10 @@
  */
 
 import { GoalStatus } from "./GoalStatus.ts";
-import type { RosbridgeSendActionGoalMessage } from "../types/protocol.ts";
+import type {
+  RosbridgeMessage,
+  RosbridgeSendActionGoalMessage,
+} from "../types/protocol.ts";
 import {
   isRosbridgeActionFeedbackMessage,
   isRosbridgeActionResultMessage,
@@ -54,6 +57,8 @@ export default class Action<
   isAdvertised = false;
   #actionCallback: ((goal: TGoal, id: string) => void) | null = null;
   #cancelCallback: ((id: string) => void) | null = null;
+  #goalListener: ((message: RosbridgeMessage) => void) | null = null;
+  #cancelListeners = new Map<string, (message: RosbridgeMessage) => void>();
   ros: Ros;
   name: string;
   actionType: string;
@@ -92,8 +97,9 @@ export default class Action<
     }
 
     const actionGoalId = `send_action_goal:${this.name}:${uuidv4()}`;
-    this.ros.on(actionGoalId, (message) => {
+    const listener = (message: RosbridgeMessage) => {
       if (isRosbridgeActionResultMessage<TResult>(message)) {
+        this.ros.off(actionGoalId, listener);
         const status: GoalStatus = message.status;
 
         if (!message.result) {
@@ -111,7 +117,8 @@ export default class Action<
       } else if (isRosbridgeActionFeedbackMessage<TFeedback>(message)) {
         feedbackCallback?.(message.values);
       }
-    });
+    };
+    this.ros.on(actionGoalId, listener);
     this.ros.callOnConnection({
       op: "send_action_goal",
       id: actionGoalId,
@@ -165,7 +172,7 @@ export default class Action<
 
     this.#actionCallback = actionCallback;
     this.#cancelCallback = cancelCallback;
-    this.ros.on(this.name, (msg) => {
+    this.#goalListener = (msg) => {
       if (isRosbridgeSendActionGoalMessage<TGoal>(msg)) {
         this.#executeAction(msg);
       } else {
@@ -173,7 +180,8 @@ export default class Action<
           "Received unrelated message on Action server event stream!",
         );
       }
-    });
+    };
+    this.ros.on(this.name, this.#goalListener);
     this.ros.callOnConnection({
       op: "advertise_action",
       type: this.actionType,
@@ -189,6 +197,14 @@ export default class Action<
     if (!this.isAdvertised) {
       return;
     }
+    if (this.#goalListener) {
+      this.ros.off(this.name, this.#goalListener);
+      this.#goalListener = null;
+    }
+    for (const [id, listener] of this.#cancelListeners) {
+      this.ros.off(id, listener);
+    }
+    this.#cancelListeners.clear();
     this.ros.callOnConnection({
       op: "unadvertise_action",
       action: this.name,
@@ -210,14 +226,16 @@ export default class Action<
 
     // If a cancellation callback exists, call it when a cancellation event is emitted.
     if (typeof id === "string") {
-      this.ros.on(id, (message) => {
+      const listener = (message: RosbridgeMessage) => {
         if (
           isRosbridgeCancelActionGoalMessage(message) &&
           this.#cancelCallback
         ) {
           this.#cancelCallback(id);
         }
-      });
+      };
+      this.#cancelListeners.set(id, listener);
+      this.ros.on(id, listener);
     }
 
     // Call the action goal execution function provided.
@@ -229,6 +247,14 @@ export default class Action<
           "Received Action goal with no arguments! This should never happen, because rosbridge should fill in blanks!",
         );
       }
+    }
+  }
+
+  #removeCancelListener(id: string) {
+    const listener = this.#cancelListeners.get(id);
+    if (listener) {
+      this.ros.off(id, listener);
+      this.#cancelListeners.delete(id);
     }
   }
 
@@ -254,6 +280,7 @@ export default class Action<
    * @param result - The result to set.
    */
   setSucceeded(id: string, result: TResult) {
+    this.#removeCancelListener(id);
     this.ros.callOnConnection({
       op: "action_result",
       id: id,
@@ -271,6 +298,7 @@ export default class Action<
    * @param result - The result to set.
    */
   setCanceled(id: string, result: TResult) {
+    this.#removeCancelListener(id);
     this.ros.callOnConnection({
       op: "action_result",
       id: id,
@@ -287,6 +315,7 @@ export default class Action<
    * @param id - The action goal ID.
    */
   setFailed(id: string) {
+    this.#removeCancelListener(id);
     this.ros.callOnConnection({
       op: "action_result",
       id: id,

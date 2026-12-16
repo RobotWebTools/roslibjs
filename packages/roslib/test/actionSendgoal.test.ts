@@ -55,6 +55,7 @@ describe("Action.sendGoal", () => {
       on: vi.fn((_id: string, callback: (msg: ActionMessage) => void) => {
         messageHandler = callback;
       }),
+      off: vi.fn(),
       callOnConnection: vi.fn(),
     } as unknown as Ros;
 
