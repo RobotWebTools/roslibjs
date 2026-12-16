@@ -11,7 +11,8 @@
   "module": "./dist/RosLib.js",
   "exports": {
     ".": {
-      "import": "./dist/RosLib.js"
+      "import": "./dist/RosLib.js",
+      "default": "./dist/RosLib.js"
     }
   },
   "type": "module",
