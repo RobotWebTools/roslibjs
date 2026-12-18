@@ -4,6 +4,7 @@
  */
 
 import Docker from "dockerode";
+import tar from "tar-fs";
 import Ros from "../../src/core/Ros.ts";
 
 const CONTAINER_NAME = "roslibjs-test-backend";
@@ -55,17 +56,22 @@ async function waitForRosConnection(ros: Ros, timeout = 5000) {
 async function buildContainer(rosDistro: string) {
   console.log(`Building ROS test container for ${rosDistro}...`);
 
-  const stream = await docker.buildImage(
-    {
-      context: ".",
-      src: ["Dockerfile", "package.xml", "test/"],
-    },
-    {
-      t: `roslibjs-test:${rosDistro}`,
-      buildargs: { ROS_DISTRO: rosDistro },
-      version: "2",
-    },
-  );
+  // Send the context like the docker CLI does: owned by root and with the
+  // modes of the files as-is. The build cache keys depend on both, so this
+  // lets the build reuse the cache of an image built by the CLI (e.g. in CI).
+  // A separate object, as @types/tar-fs lacks the umask option.
+  const packOptions = {
+    entries: ["Dockerfile", "package.xml", "test/"],
+    umask: 0,
+    map: (header: tar.Headers) => ({ ...header, uid: 0, gid: 0 }),
+  };
+  const context = tar.pack(".", packOptions);
+
+  const stream = await docker.buildImage(context, {
+    t: `roslibjs-test:${rosDistro}`,
+    buildargs: { ROS_DISTRO: rosDistro },
+    version: "2",
+  });
 
   await new Promise((resolve, reject) => {
     docker.modem.followProgress(
