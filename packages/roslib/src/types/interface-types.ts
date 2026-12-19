@@ -1,9 +1,4 @@
 /**
- * Represents a type that can either be a value of type `T` or `undefined`.
- */
-export type Optional<T> = T | undefined;
-
-/**
  * Represents a type that can either be a value of type `T` or `null`.
  */
 export type Nullable<T> = T | null;
