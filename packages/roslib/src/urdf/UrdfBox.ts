@@ -14,7 +14,7 @@ import type { Nullable } from "../types/interface-types.ts";
  */
 export default class UrdfBox {
   type: UrdfType;
-  dimension: Nullable<Vector3>;
+  dimension: Nullable<Vector3> = null;
 
   constructor({ xml }: UrdfDefaultOptions) {
     this.type = UrdfType.BOX;

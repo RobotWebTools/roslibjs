@@ -14,7 +14,7 @@ import type { Nullable } from "../types/interface-types.ts";
  */
 export default class UrdfMesh {
   type: UrdfType;
-  scale: Nullable<Vector3>;
+  scale: Nullable<Vector3> = null;
   filename: Nullable<string>;
 
   constructor({ xml }: UrdfDefaultOptions) {
