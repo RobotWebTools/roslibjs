@@ -64,6 +64,8 @@ export default class TFClient extends BaseTFClient {
 
     if (this.currentGoal) {
       this.currentGoal.cancel();
+      // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+      delete this.actionClient.goals[this.currentGoal.goalID];
     }
     this.currentGoal = new Goal({
       actionClient: this.actionClient,
