@@ -62,8 +62,6 @@ export default class Topic<T = unknown> extends EventEmitter<{
   unsubscribe: undefined;
   unadvertise: undefined;
 }> {
-  waitForReconnect = false;
-  reconnectFunc: (() => void) | undefined = undefined;
   isAdvertised = false;
   ros: Ros;
   name: string;
@@ -75,9 +73,8 @@ export default class Topic<T = unknown> extends EventEmitter<{
   queue_length: number;
   qos?: RosbridgeQosProfile;
   reconnect_on_close: boolean;
-  callForSubscribeAndAdvertise: (
-    message: RosbridgeSubscribeMessage | RosbridgeAdvertiseMessage,
-  ) => void;
+  #subscribeCloseListener: (() => void) | null = null;
+  #advertiseCloseListener: (() => void) | null = null;
   subscribeId: string | null = null;
   advertiseId?: string;
   /**
@@ -133,28 +130,23 @@ export default class Topic<T = unknown> extends EventEmitter<{
       );
       this.throttle_rate = 0;
     }
+  }
 
-    if (this.reconnect_on_close) {
-      this.callForSubscribeAndAdvertise = (message) => {
+  #resendOnClose(
+    message: RosbridgeSubscribeMessage | RosbridgeAdvertiseMessage,
+  ) {
+    let waitingForReconnect = false;
+    const listener = () => {
+      if (!waitingForReconnect) {
+        waitingForReconnect = true;
         this.ros.callOnConnection(message);
-
-        this.waitForReconnect = false;
-        this.reconnectFunc = () => {
-          if (!this.waitForReconnect) {
-            this.waitForReconnect = true;
-            this.ros.callOnConnection(message);
-            this.ros.once("connection", () => {
-              this.waitForReconnect = false;
-            });
-          }
-        };
-        this.ros.on("close", this.reconnectFunc);
-      };
-    } else {
-      this.callForSubscribeAndAdvertise = (msg) => {
-        this.ros.callOnConnection(msg);
-      };
-    }
+        this.ros.once("connection", () => {
+          waitingForReconnect = false;
+        });
+      }
+    };
+    this.ros.on("close", listener);
+    return listener;
   }
 
   #messageCallback = (data: RosbridgeMessage) => {
@@ -181,7 +173,7 @@ export default class Topic<T = unknown> extends EventEmitter<{
     this.ros.on(this.name, this.#messageCallback);
     this.subscribeId = `subscribe:${this.name}:${uuidv4()}`;
 
-    this.callForSubscribeAndAdvertise({
+    const message: RosbridgeSubscribeMessage = {
       op: "subscribe",
       id: this.subscribeId,
       type: this.messageType,
@@ -190,7 +182,11 @@ export default class Topic<T = unknown> extends EventEmitter<{
       throttle_rate: this.throttle_rate,
       queue_length: this.queue_length,
       qos: this.qos,
-    });
+    };
+    this.ros.callOnConnection(message);
+    if (this.reconnect_on_close) {
+      this.#subscribeCloseListener = this.#resendOnClose(message);
+    }
   }
   /**
    * Unregister as a subscriber for the topic. Unsubscribing will stop
@@ -220,8 +216,9 @@ export default class Topic<T = unknown> extends EventEmitter<{
       return;
     }
     this.ros.off(this.name, this.#messageCallback);
-    if (this.reconnect_on_close) {
-      this.ros.off("close", this.reconnectFunc);
+    if (this.#subscribeCloseListener) {
+      this.ros.off("close", this.#subscribeCloseListener);
+      this.#subscribeCloseListener = null;
     }
     this.emit("unsubscribe");
     this.ros.callOnConnection({
@@ -239,7 +236,7 @@ export default class Topic<T = unknown> extends EventEmitter<{
       return;
     }
     this.advertiseId = `advertise:${this.name}:${uuidv4()}`;
-    this.callForSubscribeAndAdvertise({
+    const message: RosbridgeAdvertiseMessage = {
       op: "advertise",
       id: this.advertiseId,
       type: this.messageType,
@@ -250,13 +247,19 @@ export default class Topic<T = unknown> extends EventEmitter<{
           // compatibility with rosbridge servers that predate QoS support.
           // eslint-disable-next-line @typescript-eslint/no-deprecated
           { latch: this.latch, queue_size: this.queue_size }),
-    });
+    };
+    this.ros.callOnConnection(message);
     this.isAdvertised = true;
 
-    if (!this.reconnect_on_close) {
-      this.ros.on("close", () => {
+    if (this.reconnect_on_close) {
+      this.#advertiseCloseListener = this.#resendOnClose(message);
+    } else {
+      const listener = () => {
+        this.#advertiseCloseListener = null;
         this.isAdvertised = false;
-      });
+      };
+      this.#advertiseCloseListener = listener;
+      this.ros.once("close", listener);
     }
   }
   /**
@@ -266,8 +269,9 @@ export default class Topic<T = unknown> extends EventEmitter<{
     if (!this.isAdvertised) {
       return;
     }
-    if (this.reconnect_on_close) {
-      this.ros.off("close", this.reconnectFunc);
+    if (this.#advertiseCloseListener) {
+      this.ros.off("close", this.#advertiseCloseListener);
+      this.#advertiseCloseListener = null;
     }
     this.emit("unadvertise");
     this.ros.callOnConnection({
