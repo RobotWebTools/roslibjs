@@ -157,6 +157,45 @@ describe("Ros", function () {
       await ros.connect(mockRosUrl);
       expect(mockTransportFactory).toHaveBeenCalledTimes(1);
     });
+
+    it("creates only one transport for concurrent connect calls", async () => {
+      const ros = new Ros({
+        transportFactory: mockTransportFactory,
+      });
+
+      // Both calls start before the async transport factory resolves,
+      // so neither sees a transport yet. They must still share one
+      // transport instead of opening two sockets to rosbridge.
+      await Promise.all([ros.connect(mockRosUrl), ros.connect(mockRosUrl)]);
+
+      expect(mockTransportFactory).toHaveBeenCalledTimes(1);
+    });
+
+    it("creates only one transport when connect is called after passing a url to the constructor", async () => {
+      const ros = new Ros({
+        url: mockRosUrl,
+        transportFactory: mockTransportFactory,
+      });
+
+      await ros.connect(mockRosUrl);
+
+      expect(mockTransportFactory).toHaveBeenCalledTimes(1);
+    });
+
+    it("can retry connecting after the transport factory fails", async () => {
+      const failingFactory = vi
+        .fn<ITransportFactory>()
+        .mockRejectedValueOnce(new Error("factory failed"))
+        .mockResolvedValue(mockTransport);
+      const ros = new Ros({
+        transportFactory: failingFactory,
+      });
+
+      await expect(ros.connect(mockRosUrl)).rejects.toThrow("factory failed");
+
+      await ros.connect(mockRosUrl);
+      expect(failingFactory).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe("isConnected", () => {
