@@ -18,6 +18,10 @@ export default class UrdfBox {
 
   constructor({ xml }: UrdfDefaultOptions) {
     this.type = UrdfType.BOX;
-    this.dimension = parseVector3(xml.getAttribute(UrdfAttrs.Size));
+
+    const size = xml.getAttribute(UrdfAttrs.Size);
+    if (size) {
+      this.dimension = parseVector3(size);
+    }
   }
 }

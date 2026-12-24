@@ -15,29 +15,34 @@ export function parseNumbers(value: Nullable<string>): number[] {
 }
 
 /**
- * Parses the vector in an attribute value, null if it has less than three numbers.
+ * Parses the vector in an attribute value.
+ * @throws If it has less than three numbers, or if one of them is not a number.
  */
-export function parseVector3(value: Nullable<string>): Nullable<Vector3> {
+export function parseVector3(value: string): Vector3 {
   const [x, y, z] = parseNumbers(value);
   if (x === undefined || y === undefined || z === undefined) {
-    return null;
+    throw new Error(`Expected three numbers, but got "${value}"`);
+  }
+  if (isNaN(x) || isNaN(y) || isNaN(z)) {
+    throw new Error(`Expected only numbers, but got "${value}"`);
   }
   return new Vector3({ x, y, z });
 }
 
 export function parseUrdfOrigin(originElement: Element): Pose {
   // Check the XYZ
-  const position =
-    parseVector3(originElement.getAttribute(UrdfAttrs.Xyz)) ?? new Vector3();
+  const xyz = originElement.getAttribute(UrdfAttrs.Xyz);
+  const position = xyz ? parseVector3(xyz) : new Vector3();
 
   // Check the RPY
-  const rpy = parseVector3(originElement.getAttribute(UrdfAttrs.Rpy));
+  const rpy = originElement.getAttribute(UrdfAttrs.Rpy);
   let orientation = new Quaternion();
   if (rpy) {
     // Convert from RPY
-    const phi = rpy.x / 2.0;
-    const the = rpy.y / 2.0;
-    const psi = rpy.z / 2.0;
+    const { x: roll, y: pitch, z: yaw } = parseVector3(rpy);
+    const phi = roll / 2.0;
+    const the = pitch / 2.0;
+    const psi = yaw / 2.0;
     const x =
       Math.sin(phi) * Math.cos(the) * Math.cos(psi) -
       Math.cos(phi) * Math.sin(the) * Math.sin(psi);

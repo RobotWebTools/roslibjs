@@ -207,6 +207,37 @@ describe("URDF", function () {
       expect(joint?.axis).toMatchObject({ x: 0, y: 0, z: 1 });
     });
 
+    const parseVisual = (content: string) =>
+      new ROSLIB.UrdfModel({
+        string: `
+          <robot name="test_robot">
+            <link name="link1"><visual>${content}</visual></link>
+          </robot>`,
+      }).links["link1"]?.visuals[0];
+
+    it("should accept absent vectors", function () {
+      const box = parseVisual("<origin /><geometry><box /></geometry>");
+      expect(box?.origin).toEqual(new ROSLIB.Pose());
+      expect((box?.geometry as UrdfBox).dimension).toBeNull();
+
+      const mesh = parseVisual("<geometry><mesh /></geometry>");
+      expect((mesh?.geometry as UrdfMesh).scale).toBeNull();
+    });
+
+    it.each([
+      ["1 2", "Expected three numbers"],
+      ["1 2 abc", "Expected only numbers"],
+    ])("should throw on the malformed vector %j", function (value, message) {
+      for (const content of [
+        `<origin xyz="${value}" />`,
+        `<origin rpy="${value}" />`,
+        `<geometry><box size="${value}" /></geometry>`,
+        `<geometry><mesh scale="${value}" /></geometry>`,
+      ]) {
+        expect(() => parseVisual(content)).toThrow(message);
+      }
+    });
+
     it("is ignorant to the xml node", function () {
       const parser = new DOMParser();
       const xml = parser.parseFromString(sample_urdf(), "text/xml");

@@ -20,6 +20,11 @@ export default class UrdfMesh {
   constructor({ xml }: UrdfDefaultOptions) {
     this.type = UrdfType.MESH;
     this.filename = xml.getAttribute(UrdfAttrs.Filename);
-    this.scale = parseVector3(xml.getAttribute(UrdfAttrs.Scale));
+
+    // Check for a scale
+    const scale = xml.getAttribute(UrdfAttrs.Scale);
+    if (scale) {
+      this.scale = parseVector3(scale);
+    }
   }
 }
