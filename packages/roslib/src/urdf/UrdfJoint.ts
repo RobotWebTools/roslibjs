@@ -6,7 +6,7 @@
 import { UrdfAttrs, type UrdfDefaultOptions } from "./UrdfTypes.ts";
 import Pose from "../math/Pose.ts";
 import Vector3 from "../math/Vector3.ts";
-import { parseUrdfOrigin } from "./UrdfUtils.ts";
+import { parseNumbers, parseUrdfOrigin } from "./UrdfUtils.ts";
 import type { Nullable } from "../types/interface-types.ts";
 
 /**
@@ -58,13 +58,13 @@ export default class UrdfJoint {
 
     const axis = xml.getElementsByTagName(UrdfAttrs.Axis);
     if (axis[0]) {
-      const xyzValue = axis[0].getAttribute(UrdfAttrs.Xyz)?.split(" ");
-      if (xyzValue?.length !== 3) {
+      const xyzValue = parseNumbers(axis[0].getAttribute(UrdfAttrs.Xyz));
+      if (xyzValue.length !== 3) {
         throw new Error(
           "If specified, axis must have an xyz value composed of three numbers",
         );
       }
-      const [x, y, z] = xyzValue.map(parseFloat);
+      const [x, y, z] = xyzValue;
       this.axis = new Vector3({
         x,
         y,

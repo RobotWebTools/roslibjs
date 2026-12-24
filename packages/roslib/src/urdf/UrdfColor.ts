@@ -5,7 +5,7 @@
  */
 
 import { UrdfAttrs, type UrdfDefaultOptions } from "./UrdfTypes.ts";
-import type { Optional } from "../types/interface-types.ts";
+import { parseNumbers } from "./UrdfUtils.ts";
 
 /**
  * A Color element in a URDF.
@@ -30,16 +30,19 @@ export default class UrdfColor {
 
   constructor({ xml }: UrdfDefaultOptions) {
     // Parse the xml string
-    const rgba: Optional<string[]> = xml
-      .getAttribute(UrdfAttrs.Rgba)
-      ?.split(" ");
-    if (!(rgba?.[0] && rgba[1] && rgba[2] && rgba[3])) {
+    const [r, g, b, a] = parseNumbers(xml.getAttribute(UrdfAttrs.Rgba));
+    if (
+      r === undefined ||
+      g === undefined ||
+      b === undefined ||
+      a === undefined
+    ) {
       return;
     }
 
-    this.r = parseFloat(rgba[0]);
-    this.g = parseFloat(rgba[1]);
-    this.b = parseFloat(rgba[2]);
-    this.a = parseFloat(rgba[3]);
+    this.r = r;
+    this.g = g;
+    this.b = b;
+    this.a = a;
   }
 }

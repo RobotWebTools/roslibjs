@@ -4,9 +4,10 @@
  * @author Russell Toris - rctoris@wpi.edu
  */
 
-import Vector3 from "../math/Vector3.ts";
+import type Vector3 from "../math/Vector3.ts";
 import { UrdfAttrs, type UrdfDefaultOptions, UrdfType } from "./UrdfTypes.ts";
-import type { Nullable, Optional } from "../types/interface-types.ts";
+import { parseVector3 } from "./UrdfUtils.ts";
+import type { Nullable } from "../types/interface-types.ts";
 
 /**
  * A Mesh element in a URDF.
@@ -21,17 +22,9 @@ export default class UrdfMesh {
     this.filename = xml.getAttribute(UrdfAttrs.Filename);
 
     // Check for a scale
-    const scale: Optional<string[]> = xml
-      .getAttribute(UrdfAttrs.Scale)
-      ?.split(" ");
-    if (!(scale?.[0] && scale[1] && scale[2])) {
-      return;
+    const scale = xml.getAttribute(UrdfAttrs.Scale);
+    if (scale) {
+      this.scale = parseVector3(scale);
     }
-
-    this.scale = new Vector3({
-      x: parseFloat(scale[0]),
-      y: parseFloat(scale[1]),
-      z: parseFloat(scale[2]),
-    });
   }
 }

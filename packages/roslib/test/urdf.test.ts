@@ -2,7 +2,12 @@ import { describe, it, expect } from "vitest";
 import * as ROSLIB from "../src/RosLib.ts";
 
 import { DOMParser } from "@xmldom/xmldom";
-import { UrdfBox, UrdfCylinder, UrdfSphere } from "../src/RosLib.ts";
+import {
+  UrdfBox,
+  UrdfCylinder,
+  type UrdfMesh,
+  UrdfSphere,
+} from "../src/RosLib.ts";
 
 const sample_urdf = function () {
   return (
@@ -152,6 +157,85 @@ describe("URDF", function () {
       expect(urdfModel.links["link5"]?.visuals[0]?.material?.color?.a).to.equal(
         1.0,
       );
+    });
+
+    it("should accept extra whitespace between and around numbers", function () {
+      const { links, joints } = new ROSLIB.UrdfModel({
+        string: `
+          <robot name="test_robot">
+            <link name="link1">
+              <visual>
+                <origin xyz="1  2  3" rpy=" 0 0 3.141592653589793 " />
+                <geometry><box size="0.1  0.2  0.3" /></geometry>
+                <material name="red"><color rgba="1.0  0.5  0.25  0.75" /></material>
+              </visual>
+              <visual>
+                <geometry><mesh filename="a.stl" scale=" 4 5 6" /></geometry>
+              </visual>
+            </link>
+            <joint name="joint1" type="continuous">
+              <origin xyz="1
+                           2
+                           3" />
+              <axis xyz="0 0  1 " />
+            </joint>
+          </robot>`,
+      });
+
+      const [box, mesh] = links["link1"]?.visuals ?? [];
+      expect(box?.origin?.position).toMatchObject({ x: 1, y: 2, z: 3 });
+      expect(box?.origin?.orientation.z).toBeCloseTo(1);
+      expect((box?.geometry as UrdfBox).dimension).toMatchObject({
+        x: 0.1,
+        y: 0.2,
+        z: 0.3,
+      });
+      expect(box?.material?.color).toMatchObject({
+        r: 1,
+        g: 0.5,
+        b: 0.25,
+        a: 0.75,
+      });
+      expect((mesh?.geometry as UrdfMesh).scale).toMatchObject({
+        x: 4,
+        y: 5,
+        z: 6,
+      });
+
+      const joint = joints["joint1"];
+      expect(joint?.origin.position).toMatchObject({ x: 1, y: 2, z: 3 });
+      expect(joint?.axis).toMatchObject({ x: 0, y: 0, z: 1 });
+    });
+
+    const parseVisual = (content: string) =>
+      new ROSLIB.UrdfModel({
+        string: `
+          <robot name="test_robot">
+            <link name="link1"><visual>${content}</visual></link>
+          </robot>`,
+      }).links["link1"]?.visuals[0];
+
+    it("should accept absent vectors", function () {
+      const box = parseVisual("<origin /><geometry><box /></geometry>");
+      expect(box?.origin).toEqual(new ROSLIB.Pose());
+      expect((box?.geometry as UrdfBox).dimension).toBeNull();
+
+      const mesh = parseVisual("<geometry><mesh /></geometry>");
+      expect((mesh?.geometry as UrdfMesh).scale).toBeNull();
+    });
+
+    it.each([
+      ["1 2", "Expected three numbers"],
+      ["1 2 abc", "Expected only numbers"],
+    ])("should throw on the malformed vector %j", function (value, message) {
+      for (const content of [
+        `<origin xyz="${value}" />`,
+        `<origin rpy="${value}" />`,
+        `<geometry><box size="${value}" /></geometry>`,
+        `<geometry><mesh scale="${value}" /></geometry>`,
+      ]) {
+        expect(() => parseVisual(content)).toThrow(message);
+      }
     });
 
     it("is ignorant to the xml node", function () {
