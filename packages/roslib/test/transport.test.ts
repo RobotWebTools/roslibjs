@@ -173,6 +173,77 @@ describe("Transport", () => {
           new Error("Fragments did not form a valid JSON message!"),
         );
       });
+
+      describe("with incomplete messages", () => {
+        const msg = { op: "publish", topic: "foo", msg: { data: 42 } };
+        const json = JSON.stringify(msg);
+        const parts = [json.slice(0, 10), json.slice(10, 20), json.slice(20)];
+
+        const sendPart = (id: string, num: number) => {
+          mockSocket.onmessage?.({
+            type: "message",
+            data: JSON.stringify({
+              op: "fragment",
+              id,
+              data: parts[num],
+              num,
+              total: parts.length,
+            }),
+          } as MessageEvent);
+        };
+
+        beforeEach(() => {
+          vi.useFakeTimers();
+        });
+
+        afterEach(() => {
+          vi.useRealTimers();
+        });
+
+        it("drops a message that stopped receiving fragments", () => {
+          sendPart("stalled", 0);
+          sendPart("stalled", 1);
+          vi.advanceTimersByTime(60_001);
+          sendPart("stalled", 2);
+          expect(messageListener).toHaveBeenCalledTimes(0);
+
+          // The id can be used again for a complete message
+          sendPart("stalled", 0);
+          sendPart("stalled", 1);
+          expect(messageListener).toHaveBeenCalledTimes(1);
+          expect(messageListener).toHaveBeenCalledWith(msg);
+          expect(errorListener).toHaveBeenCalledTimes(0);
+        });
+
+        it("keeps a slow message while fragments still arrive", () => {
+          sendPart("slow", 0);
+          vi.advanceTimersByTime(40_000);
+          sendPart("slow", 1);
+          vi.advanceTimersByTime(40_000);
+          sendPart("slow", 2);
+          expect(messageListener).toHaveBeenCalledTimes(1);
+          expect(messageListener).toHaveBeenCalledWith(msg);
+        });
+
+        it("drops the least recently updated message when too many are pending", () => {
+          sendPart("active", 0);
+          sendPart("idle", 0);
+          sendPart("active", 1);
+          // Together with the two above, one more than the limit of 1000
+          for (let i = 0; i < 999; i++) {
+            sendPart(`incomplete-${String(i)}`, 0);
+          }
+
+          sendPart("active", 2);
+          expect(messageListener).toHaveBeenCalledTimes(1);
+          expect(messageListener).toHaveBeenCalledWith(msg);
+
+          sendPart("idle", 1);
+          sendPart("idle", 2);
+          expect(messageListener).toHaveBeenCalledTimes(1);
+          expect(errorListener).toHaveBeenCalledTimes(0);
+        });
+      });
     });
 
     it("should handle RosbridgePngMessage", async () => {

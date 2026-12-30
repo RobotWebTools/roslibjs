@@ -52,6 +52,17 @@ export interface ITransport {
 export type ITransportFactory = (url: string) => Promise<ITransport>;
 
 /**
+ * How long an incomplete fragmented message is kept
+ * after its last fragment arrived, in milliseconds.
+ */
+const FRAGMENT_TIMEOUT_MS = 60_000;
+
+/**
+ * How many incomplete fragmented messages are kept at the same time.
+ */
+const MAX_PENDING_FRAGMENTED_MESSAGES = 1000;
+
+/**
  * Abstract base class for all transport implementations.
  * Provides a default implementation for decoding raw rosbridge messages.
  */
@@ -66,6 +77,7 @@ export abstract class AbstractTransport
 {
   /**
    * Buffer Map for incoming message fragments.
+   * Ordered from the least to the most recently updated message.
    */
   #fragmentBuffer = new Map<
     RosbridgeFragmentMessage["id"],
@@ -73,6 +85,7 @@ export abstract class AbstractTransport
       fragments: string[];
       received: number;
       total: number;
+      updatedAt: number;
     }
   >();
 
@@ -141,19 +154,21 @@ export abstract class AbstractTransport
     }
     // If total is a float, use its integer part for fragment count
     const totalInt = Math.floor(total);
-    if (!this.#fragmentBuffer.has(id)) {
-      this.#fragmentBuffer.set(id, {
-        fragments: [],
-        received: 0,
-        total: totalInt,
-      });
-    }
-    const entry = this.#fragmentBuffer.get(id);
+    const now = performance.now();
+    this.dropExpiredFragments(now);
 
-    if (!entry) {
-      // Should not happen, signal error
-      throw new Error(`Fragment buffer entry missing for id: ${id}`);
-    }
+    const entry = this.#fragmentBuffer.get(id) ?? {
+      fragments: [],
+      received: 0,
+      total: totalInt,
+      updatedAt: now,
+    };
+    entry.updatedAt = now;
+    // Reinsert the entry to keep the buffer ordered by last update
+    this.#fragmentBuffer.delete(id);
+    this.#fragmentBuffer.set(id, entry);
+    this.dropExcessFragments();
+
     // Only accept fragments within the integer part of total
     if (num < totalInt) {
       if (typeof entry.fragments[num] === "undefined") {
@@ -179,6 +194,31 @@ export abstract class AbstractTransport
       } else {
         throw new Error("Received invalid rosbridge message!");
       }
+    }
+  }
+
+  /**
+   * Drops incomplete messages that have not received a fragment recently.
+   */
+  private dropExpiredFragments(now: number) {
+    for (const [id, entry] of this.#fragmentBuffer) {
+      if (now - entry.updatedAt <= FRAGMENT_TIMEOUT_MS) {
+        // All following entries were updated later
+        break;
+      }
+      this.#fragmentBuffer.delete(id);
+    }
+  }
+
+  /**
+   * Drops the least recently updated messages while too many are incomplete.
+   */
+  private dropExcessFragments() {
+    for (const id of this.#fragmentBuffer.keys()) {
+      if (this.#fragmentBuffer.size <= MAX_PENDING_FRAGMENTED_MESSAGES) {
+        break;
+      }
+      this.#fragmentBuffer.delete(id);
     }
   }
 
