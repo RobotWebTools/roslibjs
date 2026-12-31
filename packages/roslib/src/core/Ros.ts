@@ -67,6 +67,7 @@ export default class Ros extends EventEmitter<
 
   private transport?: ITransport;
   private transportFactory: ITransportFactory;
+  private pendingConnect?: Promise<void>;
 
   constructor({
     url,
@@ -102,6 +103,24 @@ export default class Ros extends EventEmitter<
       return; // Already connected
     }
 
+    // The transport factory is async, so `this.transport` is not set
+    // until it resolves. Without tracking the in-flight attempt,
+    // concurrent connect() calls would each create a transport (and
+    // socket), and every incoming message would be delivered once per
+    // socket. Share the pending attempt instead.
+    if (this.pendingConnect) {
+      return this.pendingConnect;
+    }
+
+    this.pendingConnect = this.createTransport(url);
+    try {
+      await this.pendingConnect;
+    } finally {
+      this.pendingConnect = undefined;
+    }
+  }
+
+  private async createTransport(url: string): Promise<void> {
     const transport = await this.transportFactory(url);
     this.transport = transport;
 
