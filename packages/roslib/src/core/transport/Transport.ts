@@ -52,6 +52,12 @@ export interface ITransport {
 export type ITransportFactory = (url: string) => Promise<ITransport>;
 
 /**
+ * How long an incomplete fragmented message is kept
+ * after its last fragment arrived, in milliseconds.
+ */
+const FRAGMENT_TIMEOUT_MS = 60_000;
+
+/**
  * Abstract base class for all transport implementations.
  * Provides a default implementation for decoding raw rosbridge messages.
  */
@@ -66,6 +72,7 @@ export abstract class AbstractTransport
 {
   /**
    * Buffer Map for incoming message fragments.
+   * An incomplete message is dropped when its timeout ends.
    */
   #fragmentBuffer = new Map<
     RosbridgeFragmentMessage["id"],
@@ -73,8 +80,20 @@ export abstract class AbstractTransport
       fragments: string[];
       received: number;
       total: number;
+      timeout?: ReturnType<typeof setTimeout>;
     }
   >();
+
+  constructor() {
+    super();
+    // No more fragments will arrive, and a pending timeout would keep Node.js running
+    this.once("close", () => {
+      for (const { timeout } of this.#fragmentBuffer.values()) {
+        clearTimeout(timeout);
+      }
+      this.#fragmentBuffer.clear();
+    });
+  }
 
   abstract send(message: RosbridgeMessage): void;
   abstract close(): void;
@@ -141,19 +160,13 @@ export abstract class AbstractTransport
     }
     // If total is a float, use its integer part for fragment count
     const totalInt = Math.floor(total);
-    if (!this.#fragmentBuffer.has(id)) {
-      this.#fragmentBuffer.set(id, {
-        fragments: [],
-        received: 0,
-        total: totalInt,
-      });
-    }
-    const entry = this.#fragmentBuffer.get(id);
-
+    let entry = this.#fragmentBuffer.get(id);
     if (!entry) {
-      // Should not happen, signal error
-      throw new Error(`Fragment buffer entry missing for id: ${id}`);
+      entry = { fragments: [], received: 0, total: totalInt };
+      this.#fragmentBuffer.set(id, entry);
     }
+    clearTimeout(entry.timeout);
+
     // Only accept fragments within the integer part of total
     if (num < totalInt) {
       if (typeof entry.fragments[num] === "undefined") {
@@ -179,6 +192,10 @@ export abstract class AbstractTransport
       } else {
         throw new Error("Received invalid rosbridge message!");
       }
+    } else {
+      entry.timeout = setTimeout(() => {
+        this.#fragmentBuffer.delete(id);
+      }, FRAGMENT_TIMEOUT_MS);
     }
   }
 
