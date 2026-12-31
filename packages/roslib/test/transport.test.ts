@@ -225,23 +225,21 @@ describe("Transport", () => {
           expect(messageListener).toHaveBeenCalledWith(msg);
         });
 
-        it("drops the least recently updated message when too many are pending", () => {
-          sendPart("active", 0);
-          sendPart("idle", 0);
-          sendPart("active", 1);
-          // Together with the two above, one more than the limit of 1000
-          for (let i = 0; i < 999; i++) {
-            sendPart(`incomplete-${String(i)}`, 0);
-          }
-
-          sendPart("active", 2);
+        it("leaves no timeout behind once a message is complete", () => {
+          sendPart("done", 0);
+          sendPart("done", 1);
+          expect(vi.getTimerCount()).toBe(1);
+          sendPart("done", 2);
           expect(messageListener).toHaveBeenCalledTimes(1);
-          expect(messageListener).toHaveBeenCalledWith(msg);
+          expect(vi.getTimerCount()).toBe(0);
+        });
 
-          sendPart("idle", 1);
-          sendPart("idle", 2);
-          expect(messageListener).toHaveBeenCalledTimes(1);
-          expect(errorListener).toHaveBeenCalledTimes(0);
+        it("leaves no timeout behind when the transport closes", () => {
+          sendPart("first", 0);
+          sendPart("second", 0);
+          expect(vi.getTimerCount()).toBe(2);
+          mockSocket.onclose?.({ type: "close" } as CloseEvent);
+          expect(vi.getTimerCount()).toBe(0);
         });
       });
     });
